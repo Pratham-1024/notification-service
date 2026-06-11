@@ -1,29 +1,3 @@
-Section 1 — Problem Statement
-The concept first:
-Imagine you're building Swiggy. You have 5 different backend services:
-
-Order Service → needs to send "order confirmed" message
-Payment Service → needs to send "payment received" message
-Delivery Service → needs to send "rider picked up your order" message
-
-If each service independently calls SendGrid, Twilio, Firebase on its own — you get this mess:
-Order Service    ──→ SendGrid (email)
-Payment Service  ──→ Twilio (SMS)
-Delivery Service ──→ Firebase (push)
-Auth Service     ──→ SendGrid (email)
-Problems with this:
-
-Code is duplicated across every service
-No central place to track "was this notification delivered?"
-If SendGrid changes their API, you update 5 services not 1
-No rate limiting — you could spam a user accidentally
-
-The solution is one dedicated Notification Service that every other service talks to:
-Order Service    ──→
-Payment Service  ──→  Notification Service  ──→ Email/SMS/Push
-Delivery Service ──→
-Now you understand WHY this service exists. Here's how to write it:
-markdown
 ## 1. Problem Statement
 
 Modern applications need to communicate with users across multiple 
@@ -37,12 +11,7 @@ system responsible for receiving notification requests, rendering
 templates, dispatching messages across channels, tracking delivery 
 status, and handling failures with automatic retries.
 
-Section 2 — Functional Requirements
-The concept first:
-Functional requirements answer: "What must this system DO?"
-Think of it as a contract. If someone gives you money to build this, what exactly are they paying for? Be specific. Vague requirements = vague systems = failed interviews.
-For our service, think through: what actions can a user/service perform? What must the system guarantee?
-markdown
+
 ## 2. Functional Requirements
 
 - Accept notification requests via REST API with a JSON payload
@@ -61,16 +30,7 @@ markdown
   for manual inspection
 - Provide API endpoints to query notification status and history
 
-Section 3 — Non-Functional Requirements
-The concept first:
-Non-functional requirements answer: "How well must the system perform?"
-These are what separate a toy project from a production system. Every number here will be questioned in an interview — so understand where each number comes from.
 
-10,000 notifications/minute — that's ~167/second. Realistic for a mid-size app like Razorpay or Zomato at peak hours. Kafka handles this easily.
-< 200ms API response — the API just saves to DB and publishes to Kafka. It doesn't wait for the email to actually send. So 200ms is very achievable.
-99.9% uptime — that's ~8.7 hours downtime per year. Standard SLA for internal services.
-
-markdown
 
 ## 3. Non-Functional Requirements
 
@@ -85,11 +45,7 @@ markdown
 - Observability: Every notification must be traceable end-to-end
   via status tracking and delivery logs
 
-Section 4 — Out of Scope
-The concept first:
-This section is underrated. In interviews, saying "this is out of scope for v1" shows maturity. It tells the interviewer you understand that systems are built incrementally and you're not trying to boil the ocean.
-It also protects you — if someone asks "what about user preferences?" you can say "deliberately out of scope, here's why."
-markdown
+
 
 ## 4. Out of Scope (v1)
 
@@ -99,32 +55,11 @@ markdown
 - A/B testing on notification templates
 - Analytics dashboard for open rates / click rates
 - Billing and usage metering
-```
+
 
 ---
 
-## Section 5 — High Level Architecture
 
-**The concept first:**
-
-This is the most important section. Draw the journey of a notification from the moment an API call comes in to the moment it reaches the user's phone/inbox.
-
-Here's the journey step by step:
-```
-Step 1: Client calls POST /notifications
-Step 2: FastAPI validates the request, saves to PostgreSQL as PENDING
-Step 3: FastAPI publishes an event to Kafka topic (e.g. "notifications.email")
-Step 4: FastAPI returns 202 Accepted immediately — job done for the API
-Step 5: Email Worker is listening on Kafka topic "notifications.email"
-Step 6: Worker picks up the event, renders the template, calls SendGrid
-Step 7: Worker updates notification status in PostgreSQL to SENT or FAILED
-Step 8: If FAILED, worker retries. After 3 failures → publishes to DLQ topic
-Redis sits on the side handling two things:
-
-Rate limiting — checking "has this user sent too many notifications?"
-Template caching — so workers don't query PostgreSQL for the same template 1000 times
-
-markdown
 
 ## 5. High-Level Architecture
 ```
@@ -160,16 +95,7 @@ Client ──── HTTP ──────▶│  - Validates request          
            └── Template caching
 ```
 
-Section 6 — API Design
-The concept first:
-API design is about defining the contract between your service and whoever calls it. Every endpoint needs: method, path, who calls it, and what it does.
-The key design decision here is POST /notifications returns 202, not 200.
 
-200 OK means "I did the thing"
-202 Accepted means "I received your request and will do the thing"
-
-Since we're async (the notification isn't sent yet when we respond), 202 is the correct and honest response code. Interviewers love this detail.
-markdown
 
 ## 6. API Design
 
@@ -203,17 +129,6 @@ markdown
     "message": "Notification queued for delivery"
 }
 
-Section 7 — Data Models
-The concept first:
-Data models define what gets stored in PostgreSQL. Think of each model as a table. Before writing code, you need to know: what tables exist, what columns they have, and how they relate to each other.
-We have 4 tables:
-
-users — who is authenticated to use this service
-templates — reusable message templates
-notifications — every notification request ever made
-delivery_logs — every delivery attempt (for retry tracking)
-
-markdown
 
 ## 7. Data Models
 
@@ -261,11 +176,7 @@ markdown
 | error_message   | TEXT      | Error detail if failed        |
 | attempted_at    | TIMESTAMP | When this attempt was made    |
 
-Section 8 — Key Design Decisions
-The concept first:
-This is the section interviewers drill into hardest. "Why Kafka and not RabbitMQ?" "Why PostgreSQL and not MongoDB?" "Why Redis for rate limiting?"
-You must have a clear, confident answer for every choice. Here they are:
-markdown
+
 
 ## 8. Key Design Decisions
 
@@ -300,8 +211,7 @@ bug), we must not send the user two emails. The idempotency_key field
 is unique in the database — the second request will fail with a
 duplicate key error, protecting the user from duplicates.
 
-Section 9 — Delivery Status Flow
-markdown
+
 
 ## 9. Delivery Status Flow
 
@@ -315,8 +225,7 @@ DELIVERED — third-party confirmed delivery (webhook callback)
     ↓
 FAILED    — all 3 retry attempts exhausted → moved to DLQ
 
-Section 10 — Tech Stack
-markdown
+
 
 ## 10. Technology Stack
 
@@ -335,8 +244,7 @@ markdown
 | Cloud         | AWS (EC2 + RDS)      | Industry standard, what companies use     |
 | CI/CD         | GitHub Actions       | Free, integrated with GitHub              |
 
-Section 11 — Folder Structure
-markdown
+
 
 ## 11. Planned Folder Structure
 
