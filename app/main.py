@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 from app.core.config import settings
-from app.api.routes import auth
+from app.api.routes import auth , notifications
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -11,6 +11,7 @@ app = FastAPI(
 )
 
 app.include_router(auth.router)
+app.include_router(notifications.router)
 
 @app.get("/health")
 async def health_check():
@@ -38,3 +39,4 @@ def custom_openapi():
     return app.openapi_schema
 
 app.openapi = custom_openapi
+

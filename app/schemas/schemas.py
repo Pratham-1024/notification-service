@@ -2,6 +2,12 @@ from pydantic import BaseModel
 from uuid import UUID
 from datetime import datetime
 from typing import Optional
+from enum import Enum
+
+class ChannelEnum(str, Enum):
+    email = "email"
+    sms = "sms"
+    push = "push"
 
 
 class UserCreate(BaseModel):
@@ -31,3 +37,22 @@ class TokenData(BaseModel):
 
 
 
+class NotificationCreate(BaseModel):
+    template_id : UUID
+    channel : ChannelEnum
+    recipient : str
+    variables : Optional[dict] = None
+
+
+class NotificationResponse(BaseModel):
+    id : UUID
+    template_id : UUID
+    channel : ChannelEnum
+    recipient : str
+    status : str
+    variables : Optional[dict] = None
+    created_at : datetime
+    sent_at : Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
