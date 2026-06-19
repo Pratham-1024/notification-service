@@ -56,3 +56,24 @@ class NotificationResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class TemplateCreate(BaseModel):
+    name : str
+    channel : ChannelEnum
+    subject : Optional[str] = None
+    body : str
+
+
+class TemplateResponse(BaseModel):
+    id : UUID
+    name : str
+    channel : ChannelEnum
+    subject : Optional[str] = None
+    body : str
+    created_at : datetime
+
+    class Config:
+        from_attributes = True
+
+
