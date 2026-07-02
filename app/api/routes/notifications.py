@@ -4,6 +4,7 @@ from uuid import uuid4, UUID
 from app.api.dependencies import get_db, get_current_user
 from app.models.models import Notification, Template, User
 from app.schemas.schemas import NotificationCreate, NotificationResponse
+from app.services.kafka_producer import publish_notification
 from typing import List
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -48,6 +49,23 @@ def create_notification(
     db.add(new_notification)
     db.commit()
     db.refresh(new_notification)
+
+    # Step 7 — publish to Kafka
+    published = publish_notification(
+        notification_id=str(new_notification.id),
+        channel=new_notification.channel,
+        template_id=str(new_notification.template_id),
+        recipient=new_notification.recipient,
+        variables=new_notification.variables or {}
+    )
+
+    # Step 8 — update status based on publish result
+    if published:
+        new_notification.status = "QUEUED"
+        db.commit()
+        db.refresh(new_notification)
+
+
 
     # Step 6 — return 202
     return new_notification
