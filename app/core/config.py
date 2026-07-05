@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     KAFKA_BOOTSTRAP_SERVERS: str
     APP_NAME: str
     DEBUG: bool
+    SENDGRID_API_KEY: str
+    SENDGRID_FROM_EMAIL: str
 
     class Config:
         env_file = ".env"
