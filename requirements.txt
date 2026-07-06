@@ -27,6 +27,9 @@ python-dotenv==1.0.1
 # Email
 sendgrid==6.11.0
 
+# SMS
+twilio==8.13.0
+
 # Templating
 jinja2==3.1.4
 

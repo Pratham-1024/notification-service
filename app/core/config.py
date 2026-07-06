@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     DEBUG: bool
     SENDGRID_API_KEY: str
     SENDGRID_FROM_EMAIL: str
+    TWILIO_ACCOUNT_SID: str
+    TWILIO_AUTH_TOKEN: str
+    TWILIO_FROM_NUMBER: str
 
     class Config:
         env_file = ".env"
