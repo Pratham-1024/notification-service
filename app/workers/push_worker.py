@@ -2,6 +2,7 @@
 from app.workers.base_worker import BaseWorker
 from app.models.models import Template
 from jinja2 import Template as JinjaTemplate
+from app.services.cache import CachedTemplate
 import logging
 
 logger = logging.getLogger(__name__)
@@ -15,7 +16,7 @@ class PushWorker(BaseWorker):
             group_id='push-workers'
         )
 
-    def send(self, data: dict, template: Template) -> bool:
+    def send(self, data: dict, template: CachedTemplate) -> bool:
         try:
             variables = data.get("variables", {})
             rendered_title = JinjaTemplate(template.subject).render(**variables)

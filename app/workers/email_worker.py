@@ -6,6 +6,7 @@ from app.models.models import Template
 from jinja2 import Template as JinjaTemplate
 from sendgrid import SendGridAPIClient
 from sendgrid.helpers.mail import Mail
+from app.services.cache import CachedTemplate
 import logging
 
 logger = logging.getLogger(__name__)
@@ -18,7 +19,7 @@ class EmailWorker(BaseWorker):
             group_id='email-workers'
         )
 
-    def send(self, data: dict, template: Template) -> bool:
+    def send(self, data: dict, template: CachedTemplate) -> bool:
         try:
             variables = data.get("variables", {})
             rendered_subject = JinjaTemplate(template.subject).render(**variables)

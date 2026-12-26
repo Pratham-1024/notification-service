@@ -4,6 +4,7 @@ from app.core.config import settings
 from app.models.models import Template
 from jinja2 import Template as JinjaTemplate
 from twilio.rest import Client
+from app.services.cache import CachedTemplate
 import logging
 
 logger = logging.getLogger(__name__)
@@ -17,7 +18,7 @@ class SmsWorker(BaseWorker):
             group_id='sms-workers'
         )
 
-    def send(self, data: dict, template: Template) -> bool:
+    def send(self, data: dict, template: CachedTemplate) -> bool:
         try:
             variables = data.get("variables", {})
             rendered_body = JinjaTemplate(template.body).render(**variables)

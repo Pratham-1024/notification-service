@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 from app.core.database import SessionLocal
-from app.models.models import Notification, Template, DeliveryLog
+from app.models.models import Notification, DeliveryLog
+from app.services.cache import get_template, CachedTemplate
 from jinja2 import Template as JinjaTemplate
 from datetime import datetime
 from confluent_kafka import Consumer
@@ -20,7 +21,7 @@ class BaseWorker:
             'auto.offset.reset': 'earliest'
         })
 
-    def send(self, data: dict, template: Template) -> bool:
+    def send(self, data: dict, template: CachedTemplate) -> bool:
         raise NotImplementedError("Subclasses must implement send()")
 
     def process_message(self, data: dict):
@@ -33,9 +34,7 @@ class BaseWorker:
                 logger.error(f"Notification {data['notification_id']} not found")
                 return
 
-            template = db.query(Template).filter(
-                Template.id == data["template_id"]
-            ).first()
+            template = get_template(db, data["template_id"])
             if not template:
                 logger.error(f"Template {data['template_id']} not found")
                 notification.status = "FAILED"
