@@ -51,6 +51,8 @@ class NotificationResponse(BaseModel):
     recipient : str
     status : str
     variables : Optional[dict] = None
+    attempt_count: int = 0
+    next_retry_at: Optional[datetime] = None
     created_at : datetime
     sent_at : Optional[datetime] = None
 

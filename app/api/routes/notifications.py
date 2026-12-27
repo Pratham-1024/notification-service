@@ -75,11 +75,13 @@ def create_notification(
 
     # Step 8 — update status based on publish result
     if published:
-        new_notification.status = "QUEUED"
+        db.query(Notification).filter(
+            Notification.id == new_notification.id,
+            Notification.status == "PENDING",
+        ).update({"status": "QUEUED"})
         db.commit()
-        db.refresh(new_notification)
 
-
+    db.refresh(new_notification)
 
     # Step 6 — return 202
     return new_notification

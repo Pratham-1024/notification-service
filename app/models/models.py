@@ -44,6 +44,8 @@ class Notification(Base):
     sent_at = Column(DateTime, nullable=True)
     idempotency_key = Column(String, unique=True, nullable=False)
     scheduled_at = Column(DateTime, nullable=True)
+    attempt_count = Column(Integer, nullable=False, default=0, server_default="0")
+    next_retry_at = Column(DateTime, nullable=True)
     status= Column(String,default="PENDING")
     created_at = Column(DateTime, default=datetime.utcnow)
 

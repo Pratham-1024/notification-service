@@ -1,16 +1,16 @@
 # Refactored
 
-from app.workers.base_worker import BaseWorker
+from app.workers.base_worker import BaseWorker, SendResult, is_retryable_status
+from app.services.cache import CachedTemplate
 from app.core.config import settings
-from app.models.models import Template
 from jinja2 import Template as JinjaTemplate
 from sendgrid import SendGridAPIClient
 from sendgrid.helpers.mail import Mail
-from app.services.cache import CachedTemplate
 import logging
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
+
 
 class EmailWorker(BaseWorker):
     def __init__(self):
@@ -19,12 +19,17 @@ class EmailWorker(BaseWorker):
             group_id='email-workers'
         )
 
-    def send(self, data: dict, template: CachedTemplate) -> bool:
+    def send(self, data: dict, template: CachedTemplate) -> SendResult:
+        variables = data.get("variables", {})
+
+        # A rendering problem is our bug, so retrying can never fix it
         try:
-            variables = data.get("variables", {})
             rendered_subject = JinjaTemplate(template.subject).render(**variables)
             rendered_body = JinjaTemplate(template.body).render(**variables)
+        except Exception as e:
+            return SendResult(False, retryable=False, error=f"Template render error: {e}")
 
+        try:
             sg = SendGridAPIClient(settings.SENDGRID_API_KEY)
             message = Mail(
                 from_email=settings.SENDGRID_FROM_EMAIL,
@@ -33,10 +38,18 @@ class EmailWorker(BaseWorker):
                 plain_text_content=rendered_body
             )
             response = sg.send(message)
-            return response.status_code in [200, 201, 202]
+            if response.status_code in [200, 201, 202]:
+                return SendResult(success=True)
+            return SendResult(
+                False,
+                retryable=is_retryable_status(response.status_code),
+                error=f"SendGrid returned {response.status_code}",
+            )
         except Exception as e:
+            code = getattr(e, "status_code", None)   # None for plain network errors
             logger.error(f"SendGrid error: {e}")
-            return False
+            return SendResult(False, retryable=is_retryable_status(code), error=f"SendGrid error: {e}")
+
 
 if __name__ == "__main__":
     EmailWorker().run()

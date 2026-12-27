@@ -1,8 +1,7 @@
 # Refactored
-from app.workers.base_worker import BaseWorker
-from app.models.models import Template
-from jinja2 import Template as JinjaTemplate
+from app.workers.base_worker import BaseWorker, SendResult
 from app.services.cache import CachedTemplate
+from jinja2 import Template as JinjaTemplate
 import logging
 
 logger = logging.getLogger(__name__)
@@ -16,23 +15,33 @@ class PushWorker(BaseWorker):
             group_id='push-workers'
         )
 
-    def send(self, data: dict, template: CachedTemplate) -> bool:
+    def send(self, data: dict, template: CachedTemplate) -> SendResult:
+        variables = data.get("variables", {})
+
         try:
-            variables = data.get("variables", {})
             rendered_title = JinjaTemplate(template.subject).render(**variables)
             rendered_body = JinjaTemplate(template.body).render(**variables)
-
-            logger.info(f"[MOCK] Push sent to device: {data['recipient'][:20]}...")
-            logger.info(f"[MOCK] Title: {rendered_title}, Body: {rendered_body[:50]}")
-            return True
         except Exception as e:
-            logger.error(f"FCM error: {e}")
-            return False
+            return SendResult(False, retryable=False, error=f"Template render error: {e}")
+
+        recipient = data["recipient"]
+        attempt = data.get("attempt", 1)
+
+        # Simulated failures so retries can be tested without any provider
+        if recipient.startswith("fail-permanent"):
+            return SendResult(False, retryable=False, error="simulated permanent failure")
+        if recipient.startswith("fail-transient"):
+            return SendResult(False, retryable=True, error="simulated transient failure")
+        if recipient.startswith("flaky") and attempt < 3:
+            return SendResult(False, retryable=True, error=f"simulated transient failure on attempt {attempt}")
+
+        logger.info(f"[MOCK] Push sent to device: {recipient[:20]}...")
+        logger.info(f"[MOCK] Title: {rendered_title}, Body: {rendered_body[:50]}")
+        return SendResult(success=True)
 
 
 if __name__ == "__main__":
     PushWorker().run()
-
 
 
 

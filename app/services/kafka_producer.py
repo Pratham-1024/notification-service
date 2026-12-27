@@ -5,16 +5,14 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# message.timeout.ms must be SHORTER than the flush timeout below. Otherwise a
+# message we reported as failed could still be delivered later, as a duplicate.
 producer = Producer({
-    'bootstrap.servers': settings.KAFKA_BOOTSTRAP_SERVERS
+    'bootstrap.servers': settings.KAFKA_BOOTSTRAP_SERVERS,
+    'message.timeout.ms': 5000,
 })
 
-
-def delivery_callback(err, msg):
-    if err:
-        logger.error(f"Message delivery failed: {err}")
-    else:
-        logger.info(f"Message delivered to {msg.topic()} [{msg.partition()}]")
+FLUSH_TIMEOUT_SECONDS = 10
 
 
 def publish_notification(
@@ -22,8 +20,17 @@ def publish_notification(
     channel: str,
     template_id: str,
     recipient: str,
-    variables: dict
+    variables: dict,
 ) -> bool:
+    outcome = {"delivered": False}
+
+    def on_delivery(err, msg):
+        if err is not None:
+            logger.error(f"Kafka delivery failed for {notification_id}: {err}")
+        else:
+            outcome["delivered"] = True
+            logger.info(f"Message delivered to {msg.topic()} [{msg.partition()}]")
+
     try:
         message = {
             "notification_id": notification_id,
@@ -32,19 +39,17 @@ def publish_notification(
             "recipient": recipient,
             "variables": variables,
         }
-
-        topic = f"notifications.{channel}"
-
         producer.produce(
-            topic=topic,
+            topic=f"notifications.{channel}",
             key=notification_id,
             value=json.dumps(message),
-            callback=delivery_callback
+            callback=on_delivery,
         )
-        producer.flush()
-
-        return True
-
+        remaining = producer.flush(FLUSH_TIMEOUT_SECONDS)
+        if remaining > 0:
+            logger.error(f"Kafka flush timed out for {notification_id}")
+            return False
+        return outcome["delivered"]
     except Exception as e:
         logger.error(f"Failed to publish notification {notification_id} to Kafka: {e}")
         return False

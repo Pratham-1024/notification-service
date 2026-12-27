@@ -1,10 +1,9 @@
 # Refactored
-from app.workers.base_worker import BaseWorker
+from app.workers.base_worker import BaseWorker, SendResult, is_retryable_status
+from app.services.cache import CachedTemplate
 from app.core.config import settings
-from app.models.models import Template
 from jinja2 import Template as JinjaTemplate
 from twilio.rest import Client
-from app.services.cache import CachedTemplate
 import logging
 
 logger = logging.getLogger(__name__)
@@ -18,21 +17,28 @@ class SmsWorker(BaseWorker):
             group_id='sms-workers'
         )
 
-    def send(self, data: dict, template: CachedTemplate) -> bool:
-        try:
-            variables = data.get("variables", {})
-            rendered_body = JinjaTemplate(template.body).render(**variables)
+    def send(self, data: dict, template: CachedTemplate) -> SendResult:
+        variables = data.get("variables", {})
 
+        try:
+            rendered_body = JinjaTemplate(template.body).render(**variables)
+        except Exception as e:
+            return SendResult(False, retryable=False, error=f"Template render error: {e}")
+
+        try:
             client = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
             message = client.messages.create(
                 body=rendered_body,
                 from_=settings.TWILIO_FROM_NUMBER,
                 to=data["recipient"]
             )
-            return message.sid is not None
+            if message.sid:
+                return SendResult(success=True)
+            return SendResult(False, retryable=False, error="Twilio returned no message SID")
         except Exception as e:
+            code = getattr(e, "status", None)    # TwilioRestException stores HTTP status here
             logger.error(f"Twilio error: {e}")
-            return False
+            return SendResult(False, retryable=is_retryable_status(code), error=f"Twilio error: {e}")
 
 
 if __name__ == "__main__":
