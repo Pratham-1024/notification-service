@@ -5,6 +5,7 @@ from app.api.dependencies import get_db, get_current_user
 from app.models.models import Notification, Template, User
 from app.schemas.schemas import NotificationCreate, NotificationResponse
 from app.services.kafka_producer import publish_notification
+from app.services.rate_limiter import check_rate_limit
 from typing import List
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -16,6 +17,19 @@ def create_notification(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+
+    # Rate limit first: a cheap Redis check before any DB work
+    allowed, retry_after = check_rate_limit(
+        str(current_user.id),
+        notification.channel.value
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Rate limit exceeded. Try again in {retry_after} seconds.",
+            headers={"Retry-After": str(retry_after)},
+        )
+    
     # Step 1 — verify template exists
     template = db.query(Template).filter(Template.id == notification.template_id).first()
     if not template:

@@ -3,6 +3,7 @@ import logging
 import redis
 from sqlalchemy.orm import Session
 from app.core.config import settings
+from app.core.redis_client import redis_client
 from app.models.models import Template
 from dataclasses import asdict, dataclass
 from typing import Optional
@@ -10,13 +11,6 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 TEMPLATE_TTL_SECONDS = 3600
-
-redis_client = redis.Redis.from_url(
-    settings.REDIS_URL,
-    decode_responses=True,
-    socket_connect_timeout=1,
-    socket_timeout=1,
-)
 
 
 @dataclass
