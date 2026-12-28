@@ -6,6 +6,7 @@ from app.models.models import Notification, Template, User
 from app.schemas.schemas import NotificationCreate, NotificationResponse
 from app.services.kafka_producer import publish_notification
 from app.services.rate_limiter import check_rate_limit
+from datetime import datetime
 from typing import List
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -121,3 +122,58 @@ def list_notifications(
 
     return notifications
 
+@router.post("/{notification_id}/replay", response_model=NotificationResponse, status_code=202)
+def replay_notification(
+    notification_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # 1. load it, scoped to the current user: missing and not-yours look identical
+    notification = (
+        db.query(Notification)
+        .filter(
+            Notification.id == str(notification_id),
+            Notification.user_id == current_user.id,
+        )
+        .first()
+    )
+    if not notification:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Notification not found",
+        )
+
+    # 2. only DEAD notifications can be replayed
+    if notification.status != "DEAD":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Only DEAD notifications can be replayed (current status: {notification.status})",
+        )
+
+    # 3. conditional UPDATE: only one concurrent caller can match status == "DEAD"
+    updated = (
+        db.query(Notification)
+        .filter(
+            Notification.id == str(notification_id),
+            Notification.status == "DEAD",
+        )
+        .update(
+            {
+                "status": "RETRYING",
+                "next_retry_at": datetime.utcnow(),
+                "attempt_count": 0,
+            },
+            synchronize_session=False,
+        )
+    )
+    if updated == 0:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Notification was already replayed",
+        )
+
+    # 4. commit, refresh, return
+    db.commit()
+    db.refresh(notification)
+    return notification 
