@@ -45,8 +45,9 @@ def list_templates(
 ):
     templates = (
         db.query(Template)
+        .order_by(Template.created_at, Template.id) 
         .offset(skip)
-        .limit(limit)
+        .limit(limit) 
         .all()
     )
 

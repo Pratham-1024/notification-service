@@ -115,6 +115,7 @@ def list_notifications(
     notifications = (
         db.query(Notification)
         .filter(Notification.user_id == current_user.id)
+        .order_by(Notification.created_at.desc(), Notification.id)
         .offset(skip)
         .limit(limit)
         .all()

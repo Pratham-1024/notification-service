@@ -21,6 +21,26 @@ class SendResult:
     error: Optional[str] = None
 
 
+@dataclass
+class Outcome:
+    status: str                          # "SENT", "RETRYING" or "DEAD"
+    retry_delay: Optional[int] = None    # seconds, only for RETRYING
+    dead_reason: Optional[str] = None    # "permanent" or "retries_exhausted", only for DEAD
+
+
+def decide_outcome(result: SendResult, attempt: int, retry_delays: list[int]) -> Outcome:
+    if result.success:
+        return Outcome(status="SENT")
+
+    if result.retryable and attempt <= len(retry_delays):
+        return Outcome(status="RETRYING", retry_delay=retry_delays[attempt - 1])
+
+    reason = "retries_exhausted" if result.retryable else "permanent"
+    return Outcome(status="DEAD", dead_reason=reason)
+
+
+
+
 def is_retryable_status(status: Optional[int]) -> bool:
     """Transient failures are worth retrying; permanent ones are not."""
     if status is None:        # no HTTP response at all: network error or timeout
@@ -122,25 +142,29 @@ class BaseWorker:
                 error_message=result.error,
             ))
 
-            # 8. decide the outcome
+            # 8. decide the outcome (pure logic), then apply it to the row
+            outcome = decide_outcome(result, attempt, self.RETRY_DELAYS)
+
             dead_reason = None     # set only when the notification becomes DEAD
             dead_error = None
 
-            if result.success:
+            if outcome.status == "SENT":
                 notification.status = "SENT"
                 notification.sent_at = datetime.utcnow()
                 notification.next_retry_at = None
-            elif result.retryable and attempt <= len(self.RETRY_DELAYS):
-                delay = self.RETRY_DELAYS[attempt - 1]
+            elif outcome.status == "RETRYING":
                 notification.status = "RETRYING"
-                notification.next_retry_at = datetime.utcnow() + timedelta(seconds=delay)
+                notification.next_retry_at = datetime.utcnow() + timedelta(
+                    seconds=outcome.retry_delay
+                )
             else:
                 notification.status = "DEAD"
                 notification.next_retry_at = None
-                dead_reason = "retries_exhausted" if result.retryable else "permanent"
+                dead_reason = outcome.dead_reason
                 dead_error = result.error
 
             final_status = notification.status
+
 
             # 9. commit first
             db.commit()

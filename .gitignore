@@ -8,3 +8,6 @@ venv/
 .idea/
 .vscode/
 *.log
+.coverage
+htmlcov/
+.pytest_cache/

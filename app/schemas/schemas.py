@@ -1,9 +1,11 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr, ConfigDict
 from uuid import UUID
 from datetime import datetime
 from typing import Optional
 from enum import Enum
 
+
+model_config = ConfigDict(from_attributes=True)
 class ChannelEnum(str, Enum):
     email = "email"
     sms = "sms"
@@ -11,7 +13,7 @@ class ChannelEnum(str, Enum):
 
 
 class UserCreate(BaseModel):
-    email : str
+    email : EmailStr
     password : str 
 
 
@@ -22,8 +24,7 @@ class UserResponse(BaseModel):
     created_at : datetime
 
     # For response schemas that come from DB objects, add:
-    class Config:
-        from_attributes = True  # allows reading from SQLAlchemy objects
+    model_config = ConfigDict(from_attributes=True)
 
 
 class Token(BaseModel):
@@ -56,8 +57,7 @@ class NotificationResponse(BaseModel):
     created_at : datetime
     sent_at : Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class TemplateCreate(BaseModel):
@@ -75,7 +75,6 @@ class TemplateResponse(BaseModel):
     body : str
     created_at : datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
